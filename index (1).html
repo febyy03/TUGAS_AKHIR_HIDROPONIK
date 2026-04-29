@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard Hidroponik</title>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #eef2f7;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { margin-bottom: 20px; color: #930202; }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 15px;
+        }
+
+        .card {
+            padding: 20px;
+            border-radius: 12px;
+            background: rgb(118, 0, 0);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            border-left: 5px solid #3b82f6;
+            text-align: center;
+        }
+
+        .card h3 { margin: 0; font-size: 14px; color: #ffffff; }
+        .card h2  { margin-top: 10px; font-size: 28px; color: #ffffff; }
+
+        .status {
+            padding: 5px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 8px;
+        }
+
+        .on  { background: #1e1f1e; color: #4cfca4; }
+        .off { background: #6d6c6c; color: #ff4d4d; }
+
+        .charts {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .chart-container {
+            flex: 1;
+            min-width: 300px;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        #lastUpdate {
+            text-align: right;
+            font-size: 12px;
+            color: #888;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div style="text-align:center; margin-bottom:30px;">
+    <h1>🌱 Analisis Performa Fuzzy Mamdani & Sugeno pada Sistem Hidroponik Berbasis IoT 🌱</h1>
+    <p><b>NAMA :</b> <b>EKA FEBRIATI NINGSIH</b></p>
+    <p><b>PEMBIMBING :</b> <b>MASDUKIL MAKRUF, S.Kom., MT</b></p>
+</div>
+
+<h2>Data Monitoring</h2>
+
+<div class="dashboard">
+    <div class="card"><h3>pH</h3><h2 id="phValue">-</h2></div>
+    <div class="card"><h3>TDS (ppm)</h3><h2 id="tdsValue">-</h2></div>
+    <div class="card"><h3>Error pH</h3><h2 id="phError">-</h2></div>
+    <div class="card"><h3>Error TDS</h3><h2 id="tdsError">-</h2></div>
+    <div class="card"><h3>Pompa pH UP</h3><div id="phUpStatus"><span class="status off">OFF</span></div></div>
+    <div class="card"><h3>Pompa pH DOWN</h3><div id="phDownStatus"><span class="status off">OFF</span></div></div>
+    <div class="card"><h3>Pompa Nutrisi</h3><div id="nutrisiStatus"><span class="status off">OFF</span></div></div>
+</div>
+
+<p id="lastUpdate">Menunggu data...</p>
+
+<div class="charts">
+    <div class="chart-container">
+        <h3>Grafik pH</h3>
+        <canvas id="phChart"></canvas>
+    </div>
+    <div class="chart-container">
+        <h3>Grafik TDS</h3>
+        <canvas id="tdsChart"></canvas>
+    </div>
+</div>
+
+<script>
+// ── Firebase init ──────────────────────────────
+const firebaseConfig = {
+    databaseURL: "https://project-tugas-akhir-1bce0-default-rtdb.asia-southeast1.firebasedatabase.app"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ── Grafik ─────────────────────────────────────
+const MAX_POINTS = 20;
+
+const phChart = new Chart(document.getElementById('phChart'), {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [{
+            label: 'pH',
+            data: [],
+            borderColor: '#e63946',
+            backgroundColor: 'rgba(230,57,70,0.1)',
+            tension: 0.3,
+            fill: true
+        }]
+    },
+    options: { scales: { y: { min: 0, max: 14 } } }
+});
+
+const tdsChart = new Chart(document.getElementById('tdsChart'), {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [{
+            label: 'TDS',
+            data: [],
+            borderColor: '#2196F3',
+            backgroundColor: 'rgba(33,150,243,0.1)',
+            tension: 0.3,
+            fill: true
+        }]
+    },
+    options: { scales: { y: { min: 0 } } }
+});
+
+function tambahDataGrafik(ph, tds) {
+    const waktu = new Date().toLocaleTimeString();
+
+    // Tambah data
+    phChart.data.labels.push(waktu);
+    phChart.data.datasets[0].data.push(ph);
+    tdsChart.data.labels.push(waktu);
+    tdsChart.data.datasets[0].data.push(tds);
+
+    // Batasi MAX_POINTS titik
+    if (phChart.data.labels.length > MAX_POINTS) {
+        phChart.data.labels.shift();
+        phChart.data.datasets[0].data.shift();
+        tdsChart.data.labels.shift();
+        tdsChart.data.datasets[0].data.shift();
+    }
+
+    phChart.update();
+    tdsChart.update();
+}
+
+// ── Baca /sensor (ditulis ESP32) ───────────────
+// Path: /sensor -> { "pH": 4.12, "TDS": 149.8 }
+db.ref('sensor').on('value', snapshot => {
+    const d = snapshot.val();
+    if (!d) return;
+
+    // ESP32 nulis dengan key kapital: pH dan TDS
+    const ph  = parseFloat(d.pH  ?? d.ph  ?? 0);
+    const tds = parseFloat(d.TDS ?? d.tds ?? 0);
+
+    // Tampilkan nilai sensor
+    document.getElementById("phValue").innerText  = ph.toFixed(2);
+    document.getElementById("tdsValue").innerText = tds.toFixed(1);
+
+    // Hitung dan tampilkan error
+    const errorPH  = 6.0 - ph;
+    const errorTDS = 840  - tds;
+
+    document.getElementById("phError").innerText =
+        (errorPH >= 0 ? "+" : "") + errorPH.toFixed(2);
+    document.getElementById("tdsError").innerText =
+        (errorTDS >= 0 ? "+" : "") + errorTDS.toFixed(1);
+
+    // Update grafik
+    tambahDataGrafik(ph, tds);
+
+    // Update timestamp
+    document.getElementById("lastUpdate").innerText =
+        "Update terakhir: " + new Date().toLocaleTimeString();
+});
+
+// ── Baca /output (ditulis Python fuzzy) ────────
+// Path: /output -> { "pompa_ph_up_detik": 30, "pompa_ph_down_detik": 0, "pompa_nutrisi_detik": 30 }
+db.ref('output').on('value', snapshot => {
+    const d = snapshot.val();
+    if (!d) return;
+
+    const phUp   = parseFloat(d.pompa_ph_up_detik   ?? 0);
+    const phDown = parseFloat(d.pompa_ph_down_detik ?? 0);
+    const nut    = parseFloat(d.pompa_nutrisi_detik  ?? 0);
+
+    document.getElementById("phUpStatus").innerHTML =
+        phUp > 0
+        ? `<span class="status on">ON (${phUp}s)</span>`
+        : `<span class="status off">OFF</span>`;
+
+    document.getElementById("phDownStatus").innerHTML =
+        phDown > 0
+        ? `<span class="status on">ON (${phDown}s)</span>`
+        : `<span class="status off">OFF</span>`;
+
+    document.getElementById("nutrisiStatus").innerHTML =
+        nut > 0
+        ? `<span class="status on">ON (${nut}s)</span>`
+        : `<span class="status off">OFF</span>`;
+});
+</script>
+
+</body>
+</html>
