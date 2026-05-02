@@ -1,14 +1,9 @@
 void setup() {
   Serial.begin(115200);
 }
-
 void loop() {
-  int adcTDS = analogRead(35);
-
-  float voltage = adcTDS * (3.3 / 4095.0);
-
-  Serial.print(" ");
-  Serial.println(voltage, 3);
-
+  int rawValue = analogRead(35);  // Ganti 34 dengan pin yang dipakai untuk TDS
+  Serial.print("Nilai ADC: ");
+  Serial.println(rawValue);
   delay(1000);
 }

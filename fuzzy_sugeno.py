@@ -14,7 +14,7 @@ import time
 DB_URL       = "https://project-tugas-akhir-1bce0-default-rtdb.asia-southeast1.firebasedatabase.app"
 PATH_SENSOR  = "/sensor"
 PATH_OUTPUT  = "/output"
-PATH_HISTORY = "/history1"          # Node terpisah dari Mamdani (/history2)
+PATH_HISTORY = "/data1"          # Node terpisah dari Mamdani (/history2)
 
 SETPOINT_PH  = 6.0
 SETPOINT_TDS = 840.0
@@ -232,18 +232,10 @@ def jalankan_dengan_firebase(interval_detik=5):
                 "tds":                  hasil["tds_aktual"],
                 "error_ph":             hasil["error_ph"],
                 "error_tds":            hasil["error_tds"],
-                "mu_ph_negatif":        hasil["mu_ph"]["negatif"],
-                "mu_ph_netral":         hasil["mu_ph"]["netral"],
-                "mu_ph_positif":        hasil["mu_ph"]["positif"],
-                "mu_tds_rendah":        hasil["mu_tds"]["rendah"],
-                "mu_tds_normal":        hasil["mu_tds"]["normal"],
-                "mu_tds_tinggi":        hasil["mu_tds"]["tinggi"],
                 "pompa_ph_up":          hasil["status_ph_up"],
                 "pompa_ph_down":        hasil["status_ph_down"],
                 "pompa_nutrisi":        hasil["status_nutrisi"],
-                "durasi_ph_up_detik":   hasil["durasi_ph_up"],
-                "durasi_ph_down_detik": hasil["durasi_ph_down"],
-                "durasi_nutrisi_detik": hasil["durasi_nutrisi"],
+                
             }
             simpan_history(history_record)
 
