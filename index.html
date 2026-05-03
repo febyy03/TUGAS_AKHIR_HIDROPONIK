@@ -17,9 +17,11 @@
 
         h1 { margin-bottom: 20px; color: #930202; }
 
+        /* 🔥 FIX CENTER CARD */
         .dashboard {
             display: grid;
-            grid-template-columns: repeat(7, 1fr);
+            grid-template-columns: repeat(5, 200px);
+            justify-content: center;
             gap: 15px;
         }
 
@@ -82,13 +84,11 @@
 <h2>Data Monitoring</h2>
 
 <div class="dashboard">
-    <div class="card"><h3>pH</h3><h2 id="phValue">-</h2></div>
+    <div class="card"><h3>pH (Monitoring)</h3><h2 id="phValue">-</h2></div>
     <div class="card"><h3>TDS (ppm)</h3><h2 id="tdsValue">-</h2></div>
-    <div class="card"><h3>Error pH</h3><h2 id="phError">-</h2></div>
     <div class="card"><h3>Error TDS</h3><h2 id="tdsError">-</h2></div>
-    <div class="card"><h3>Pompa pH UP</h3><div id="phUpStatus"><span class="status off">OFF</span></div></div>
-    <div class="card"><h3>Pompa pH DOWN</h3><div id="phDownStatus"><span class="status off">OFF</span></div></div>
     <div class="card"><h3>Pompa Nutrisi</h3><div id="nutrisiStatus"><span class="status off">OFF</span></div></div>
+    <div class="card"><h3>Pompa Air</h3><div id="airStatus"><span class="status off">OFF</span></div></div>
 </div>
 
 <p id="lastUpdate">Menunggu data...</p>
@@ -105,58 +105,37 @@
 </div>
 
 <script>
-// ── Firebase init ──────────────────────────────
+// FIREBASE
 const firebaseConfig = {
     databaseURL: "https://project-tugas-akhir-1bce0-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-// ── Grafik ─────────────────────────────────────
+// GRAFIK
 const MAX_POINTS = 20;
 
 const phChart = new Chart(document.getElementById('phChart'), {
     type: 'line',
-    data: {
-        labels: [],
-        datasets: [{
-            label: 'pH',
-            data: [],
-            borderColor: '#e63946',
-            backgroundColor: 'rgba(230,57,70,0.1)',
-            tension: 0.3,
-            fill: true
-        }]
-    },
+    data: { labels: [], datasets: [{ label: 'pH', data: [], borderColor: '#e63946', tension: 0.3 }] },
     options: { scales: { y: { min: 0, max: 14 } } }
 });
 
 const tdsChart = new Chart(document.getElementById('tdsChart'), {
     type: 'line',
-    data: {
-        labels: [],
-        datasets: [{
-            label: 'TDS',
-            data: [],
-            borderColor: '#2196F3',
-            backgroundColor: 'rgba(33,150,243,0.1)',
-            tension: 0.3,
-            fill: true
-        }]
-    },
+    data: { labels: [], datasets: [{ label: 'TDS', data: [], borderColor: '#2196F3', tension: 0.3 }] },
     options: { scales: { y: { min: 0 } } }
 });
 
 function tambahDataGrafik(ph, tds) {
     const waktu = new Date().toLocaleTimeString();
 
-    // Tambah data
     phChart.data.labels.push(waktu);
     phChart.data.datasets[0].data.push(ph);
+
     tdsChart.data.labels.push(waktu);
     tdsChart.data.datasets[0].data.push(tds);
 
-    // Batasi MAX_POINTS titik
     if (phChart.data.labels.length > MAX_POINTS) {
         phChart.data.labels.shift();
         phChart.data.datasets[0].data.shift();
@@ -168,60 +147,43 @@ function tambahDataGrafik(ph, tds) {
     tdsChart.update();
 }
 
-// ── Baca /sensor (ditulis ESP32) ───────────────
-// Path: /sensor -> { "pH": 4.12, "TDS": 149.8 }
+// SENSOR
 db.ref('sensor').on('value', snapshot => {
     const d = snapshot.val();
     if (!d) return;
 
-    // ESP32 nulis dengan key kapital: pH dan TDS
-    const ph  = parseFloat(d.pH  ?? d.ph  ?? 0);
-    const tds = parseFloat(d.TDS ?? d.tds ?? 0);
+    const ph  = parseFloat(d.pH ?? 0);
+    const tds = parseFloat(d.TDS ?? 0);
 
-    // Tampilkan nilai sensor
     document.getElementById("phValue").innerText  = ph.toFixed(2);
     document.getElementById("tdsValue").innerText = tds.toFixed(1);
 
-    // Hitung dan tampilkan error
-    const errorPH  = 6.0 - ph;
-    const errorTDS = 840  - tds;
-
-    document.getElementById("phError").innerText =
-        (errorPH >= 0 ? "+" : "") + errorPH.toFixed(2);
+    const errorTDS = 840 - tds;
     document.getElementById("tdsError").innerText =
         (errorTDS >= 0 ? "+" : "") + errorTDS.toFixed(1);
 
-    // Update grafik
     tambahDataGrafik(ph, tds);
 
-    // Update timestamp
     document.getElementById("lastUpdate").innerText =
         "Update terakhir: " + new Date().toLocaleTimeString();
 });
 
-// ── Baca /output (ditulis Python fuzzy) ────────
-// Path: /output -> { "pompa_ph_up_detik": 30, "pompa_ph_down_detik": 0, "pompa_nutrisi_detik": 30 }
+// OUTPUT
 db.ref('output').on('value', snapshot => {
     const d = snapshot.val();
     if (!d) return;
 
-    const phUp   = parseFloat(d.pompa_ph_up_detik   ?? 0);
-    const phDown = parseFloat(d.pompa_ph_down_detik ?? 0);
-    const nut    = parseFloat(d.pompa_nutrisi_detik  ?? 0);
-
-    document.getElementById("phUpStatus").innerHTML =
-        phUp > 0
-        ? `<span class="status on">ON (${phUp}s)</span>`
-        : `<span class="status off">OFF</span>`;
-
-    document.getElementById("phDownStatus").innerHTML =
-        phDown > 0
-        ? `<span class="status on">ON (${phDown}s)</span>`
-        : `<span class="status off">OFF</span>`;
+    const nut = parseFloat(d.pompa_nutrisi_detik ?? 0);
+    const air = parseFloat(d.pompa_air_detik ?? 0);
 
     document.getElementById("nutrisiStatus").innerHTML =
         nut > 0
         ? `<span class="status on">ON (${nut}s)</span>`
+        : `<span class="status off">OFF</span>`;
+
+    document.getElementById("airStatus").innerHTML =
+        air > 0
+        ? `<span class="status on">ON (${air}s)</span>`
         : `<span class="status off">OFF</span>`;
 });
 </script>
