@@ -1,5 +1,5 @@
 """
-Fuzzy Sugeno - Kendali TDS (2 Pompa: Nutrisi & Air) - FINAL VERSION
+Fuzzy Sugeno - Kendali TDS (2 Pompa: Nutrisi & Air) - FINAL STABLE
 """
 
 import requests
@@ -12,12 +12,11 @@ PATH_OUTPUT  = "/output"
 PATH_HISTORY = "/fuzzysugeno"
 
 SETPOINT_TDS = 840.0
-DEADBAND_TDS = 50
+DEADBAND_TDS = 20
 
-HIDUP_LAMA     = 3
-HIDUP_SEBENTAR = 2
+HIDUP_LAMA = 3
 
-MIXING_TIME = 30  # waktu tunggu setelah pompa aktif (detik)
+MIXING_TIME = 30
 last_action_time = 0
 
 # ========== UTIL ==========
@@ -44,24 +43,24 @@ def fuzzy_tds(tds):
     if abs(error) <= DEADBAND_TDS:
         return 0, 0, "Deadband", error
 
-    # ===== MIXING TIME (PENTING) =====
+    # ===== MIXING TIME =====
     if time.time() - last_action_time < MIXING_TIME:
         return 0, 0, "Mixing", error
 
     mu = fuzzifikasi_error_tds(error)
 
-    # ===== RULE SUGENO =====
-    nutrisi = mu["rendah"] * HIDUP_LAMA + mu["normal"] * HIDUP_SEBENTAR
+    # ===== RULE FINAL (FIX BUG) =====
+    nutrisi = mu["rendah"] * HIDUP_LAMA
     air     = mu["tinggi"] * HIDUP_LAMA
 
-    # ===== PROTEKSI (TIDAK BOLEH DUA AKTIF) =====
+    # ===== PROTEKSI =====
     if nutrisi > 0 and air > 0:
         if error > 0:
             air = 0
         else:
             nutrisi = 0
 
-    # ===== UPDATE WAKTU AKSI =====
+    # ===== UPDATE WAKTU =====
     if nutrisi > 0 or air > 0:
         last_action_time = time.time()
 
@@ -115,6 +114,5 @@ while True:
     kirim_output(nutrisi, air)
     simpan_log(ph, tds, nutrisi, air, error)
 
-    print(f"TDS={tds:.1f} | Error={error:.1f} | Nutrisi={nutrisi}s | Air={air}s | {status}")
-
+    print(f"[SUGENO] TDS={tds:.1f} | Error={error:.1f} | Nutrisi={nutrisi}s | Air={air}s")
     time.sleep(10)
